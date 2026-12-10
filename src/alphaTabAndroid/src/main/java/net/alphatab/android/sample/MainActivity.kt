@@ -1,161 +1,168 @@
 package net.alphatab.android.sample
 
-import alphaTab.AlphaTabView
-import alphaTab.core.ecmaScript.Uint8Array
-import alphaTab.importer.ScoreLoader
-import alphaTab.model.Score
+import alphaTab.compose.AlphaTab
+import alphaTab.compose.AlphaTabSource
+import alphaTab.compose.TrackSelection
+import alphaTab.compose.rememberAlphaTabState
 import alphaTab.synth.PlayerState
-import android.annotation.SuppressLint
-import android.net.Uri
+import android.content.Intent
 import android.os.Bundle
-import android.util.Log
-import android.view.Gravity
-import android.view.View
-import android.view.ViewGroup
-import android.widget.ImageButton
-import android.widget.TextView
-import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.lifecycle.ViewModelProvider
-import java.io.ByteArrayOutputStream
-import kotlin.contracts.ExperimentalContracts
-import kotlin.time.DurationUnit
-import kotlin.time.toDuration
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.BottomAppBar
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import net.alphatab.android.sample.ui.theme.AlphaTabTutorialTheme
 
-@OptIn(ExperimentalContracts::class, ExperimentalUnsignedTypes::class)
-@SuppressLint("SetTextI18n")
-class MainActivity : AppCompatActivity() {
-
-    private lateinit var mAlphaTabView: AlphaTabView
-    private lateinit var mTrackName: TextView
-    private lateinit var mSongName: TextView
-
-    private lateinit var mViewModel: MainViewModel
-
+class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContentView(R.layout.activity_main)
-        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main)) { v, insets ->
-            val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom)
-            insets
-        }
-
-        mAlphaTabView = findViewById(R.id.alphatab)
-        mTrackName = findViewById(R.id.trackName)
-        mSongName = findViewById(R.id.songName)
-        findViewById<View>(R.id.info).setOnClickListener {
-            val popup = ControlsPopupWindow(
-                this, mViewModel,
-            ) {
-                mOpenFile.launch(arrayOf("*/*"))
-            }
-            popup.width = ViewGroup.LayoutParams.MATCH_PARENT
-            popup.height = ViewGroup.LayoutParams.MATCH_PARENT
-            popup.showAtLocation(mAlphaTabView, Gravity.CENTER, 0, 0)
-        }
-
-        mViewModel = ViewModelProvider(this)[MainViewModel::class.java]
-        mViewModel.settings.observe(this) {
-            mAlphaTabView.settings = it
-        }
-        mViewModel.tracks.observe(this) {
-            mAlphaTabView.tracks = it
-            val first = it?.firstOrNull()
-            if (first != null) {
-                mTrackName.text = first.name
-                mSongName.text = "${first.score.title} - ${first.score.artist}"
-            }
-        }
-        mViewModel.countIn.observe(this) {
-            mAlphaTabView.api.countInVolume = if (it) 1.0 else 0.0
-        }
-        mViewModel.metronome.observe(this) {
-            mAlphaTabView.api.metronomeVolume = if (it) 1.0 else 0.0
-        }
-        mViewModel.looping.observe(this) {
-            mAlphaTabView.api.isLooping = it
-        }
-        mViewModel.zoomLevel.observe(this) {
-            mAlphaTabView.settings.display.scale = it / 100.0
-            mAlphaTabView.api.updateSettings()
-            mAlphaTabView.renderTracks()
-        }
-        mViewModel.layout.observe(this) {
-            mAlphaTabView.settings.display.layoutMode = it
-            mAlphaTabView.api.updateSettings()
-            mAlphaTabView.renderTracks()
-        }
-
-        val playPause = findViewById<ImageButton>(R.id.playPause)
-        playPause.setOnClickListener {
-            mAlphaTabView.api.playPause()
-        }
-
-        mAlphaTabView.api.playerStateChanged.on {
-            val image =
-                if (it.state == PlayerState.Playing) R.drawable.baseline_pause_24 else R.drawable.baseline_play_arrow_24
-            playPause.setImageResource(image)
-        }
-        mAlphaTabView.api.playerReady.on {
-            playPause.visibility = View.VISIBLE
-        }
-
-        val timePosition = findViewById<TextView>(R.id.timePosition)
-        var previousTime = -1
-        mAlphaTabView.api.playerPositionChanged.on {
-            // prevent too many UI updates
-            val currentSeconds = (it.currentTime / 1000).toInt()
-            if (currentSeconds == previousTime) {
-                return@on
-            }
-
-            previousTime = currentSeconds
-
-            val currentTimePosition = it.currentTime.toDuration(DurationUnit.MILLISECONDS)
-            val totalTimePosition = it.endTime.toDuration(DurationUnit.MILLISECONDS)
-
-            val currentTimePositionText = currentTimePosition.toComponents { hours, minutes, seconds, _ -> "%02d:%02d".format(hours * 60 + minutes, seconds) }
-            val totalTimePositionText = totalTimePosition.toComponents { hours, minutes, seconds, _ -> "%02d:%02d".format(hours * 60 + minutes, seconds) }
-
-            timePosition.text = "$currentTimePositionText / $totalTimePositionText"
-        }
-    }
-
-    private val mOpenFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) {
-        val uri = it ?: return@registerForActivityResult
-        val score: Score
-        try {
-            val fileData = readFileData(uri)
-            score = ScoreLoader.loadScoreFromBytes(fileData, mAlphaTabView.settings)
-            Log.i("AlphaTab", "File loaded: ${score.title}")
-        } catch (e: Exception) {
-            Log.e("AlphaTab", "Failed to load file: $e, ${e.stackTraceToString()}")
-            Toast.makeText(this, "Failed to load file: ${e.message}", Toast.LENGTH_LONG).show()
-            return@registerForActivityResult
-        }
-
-        try {
-            mViewModel.score.value = score
-            mViewModel.tracks.value = arrayListOf(score.tracks[0])
-        } catch (e: Exception) {
-            Log.e("AlphaTab", "Failed to render file: $e, ${e.stackTraceToString()}")
-            Toast.makeText(this, "Failed to render file: ${e.message}", Toast.LENGTH_LONG).show()
-        }
-    }
-
-    private fun readFileData(uri: Uri): Uint8Array {
-        val inputStream = contentResolver.openInputStream(uri)
-        inputStream.use {
-            ByteArrayOutputStream().use {
-                inputStream!!.copyTo(it)
-                return Uint8Array(it.toByteArray().asUByteArray())
+        setContent {
+            AlphaTabTutorialTheme {
+                TutorialScreen()
             }
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TutorialScreen(viewModel: MainViewModel = viewModel()) {
+    val alphaTab = rememberAlphaTabState()
+    val score by alphaTab.score.collectAsStateWithLifecycle()
+    val error by alphaTab.error.collectAsStateWithLifecycle()
+    val isReady by alphaTab.isReadyForPlayback.collectAsStateWithLifecycle()
+    val playerState by alphaTab.playerState.collectAsStateWithLifecycle()
+    val position by alphaTab.position.collectAsStateWithLifecycle()
+    val controls by viewModel.controls.collectAsStateWithLifecycle()
+    var showControls by rememberSaveable { mutableStateOf(false) }
+
+    var source by rememberSaveable(stateSaver = AlphaTabSource.Saver) {
+        mutableStateOf<AlphaTabSource?>(null)
+    }
+    val context = LocalContext.current
+    val openFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            source = AlphaTabSource.Uri(uri)
+            viewModel.resetTracks()
+        }
+    }
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(error) {
+        error?.let { snackbarHostState.showSnackbar("Failed to load file: ${it.message}") }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text(score?.title ?: "No file opened")
+                        Text(score?.artist ?: "", style = MaterialTheme.typography.bodyMedium)
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { openFile.launch(arrayOf("*/*")) }) {
+                        Icon(painterResource(R.drawable.ic_folder_open), contentDescription = "Open file")
+                    }
+                }
+            )
+        },
+        bottomBar = {
+            BottomAppBar {
+                IconButton(enabled = isReady, onClick = { alphaTab.playPause() }) {
+                    if (playerState == PlayerState.Playing) {
+                        Icon(painterResource(R.drawable.ic_pause), contentDescription = "Pause")
+                    } else {
+                        Icon(painterResource(R.drawable.ic_play_arrow), contentDescription = "Play")
+                    }
+                }
+                val trackNames = score?.tracks
+                    ?.filter { it.index.toInt() in controls.selectedTracks }
+                    ?.joinToString { it.name }
+                Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                    Text(trackNames ?: "", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        position?.let { "${formatTime(it.currentTime)} / ${formatTime(it.endTime)}" } ?: "",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                IconButton(onClick = { showControls = true }) {
+                    Icon(painterResource(R.drawable.ic_tune), contentDescription = "Controls")
+                }
+            }
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState) }
+    ) { innerPadding ->
+        AlphaTab(
+            state = alphaTab,
+            modifier = Modifier.padding(innerPadding).fillMaxSize(),
+            source = source,
+            tracks = TrackSelection.Indexes(controls.selectedTracks.sorted())
+        )
+    }
+
+    if (showControls) {
+        ControlsSheet(
+            controls = controls,
+            tracks = score?.tracks?.toList().orEmpty(),
+            onToggleTrack = viewModel::toggleTrack,
+            onCountInChange = { enabled ->
+                viewModel.setCountIn(enabled)
+                alphaTab.api.countInVolume = if (enabled) 1.0 else 0.0
+            },
+            onMetronomeChange = { enabled ->
+                viewModel.setMetronome(enabled)
+                alphaTab.api.metronomeVolume = if (enabled) 1.0 else 0.0
+            },
+            onLoopingChange = { enabled ->
+                viewModel.setLooping(enabled)
+                alphaTab.api.isLooping = enabled
+            },
+            onZoomChange = { zoom ->
+                viewModel.setZoom(zoom)
+                alphaTab.updateSettings { display.scale = zoom }
+            },
+            onLayoutChange = { layout ->
+                viewModel.setLayout(layout)
+                alphaTab.updateSettings { display.layoutMode = layout }
+            },
+            onDismiss = { showControls = false }
+        )
+    }
+}
+
+private fun formatTime(milliseconds: Double): String {
+    val seconds = (milliseconds / 1000).toInt()
+    return "%02d:%02d".format(seconds / 60, seconds % 60)
 }
