@@ -125,6 +125,26 @@ fun TutorialScreen(viewModel: MainViewModel = viewModel()) {
             controls = controls,
             tracks = score?.tracks?.toList().orEmpty(),
             onToggleTrack = viewModel::toggleTrack,
+            onCountInChange = { enabled ->
+                viewModel.setCountIn(enabled)
+                alphaTab.api.countInVolume = if (enabled) 1.0 else 0.0
+            },
+            onMetronomeChange = { enabled ->
+                viewModel.setMetronome(enabled)
+                alphaTab.api.metronomeVolume = if (enabled) 1.0 else 0.0
+            },
+            onLoopingChange = { enabled ->
+                viewModel.setLooping(enabled)
+                alphaTab.api.isLooping = enabled
+            },
+            onZoomChange = { zoom ->
+                viewModel.setZoom(zoom)
+                alphaTab.updateSettings { display.scale = zoom }
+            },
+            onLayoutChange = { layout ->
+                viewModel.setLayout(layout)
+                alphaTab.updateSettings { display.layoutMode = layout }
+            },
             onDismiss = { showControls = false }
         )
     }
