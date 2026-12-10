@@ -4,6 +4,7 @@ import alphaTab.compose.AlphaTab
 import alphaTab.compose.AlphaTabSource
 import alphaTab.compose.TrackSelection
 import alphaTab.compose.rememberAlphaTabState
+import alphaTab.synth.PlayerState
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -58,6 +59,8 @@ fun TutorialScreen(viewModel: MainViewModel = viewModel()) {
     val alphaTab = rememberAlphaTabState()
     val score by alphaTab.score.collectAsStateWithLifecycle()
     val error by alphaTab.error.collectAsStateWithLifecycle()
+    val isReady by alphaTab.isReadyForPlayback.collectAsStateWithLifecycle()
+    val playerState by alphaTab.playerState.collectAsStateWithLifecycle()
     val controls by viewModel.controls.collectAsStateWithLifecycle()
     var showControls by rememberSaveable { mutableStateOf(false) }
 
@@ -96,6 +99,13 @@ fun TutorialScreen(viewModel: MainViewModel = viewModel()) {
         },
         bottomBar = {
             BottomAppBar {
+                IconButton(enabled = isReady, onClick = { alphaTab.playPause() }) {
+                    if (playerState == PlayerState.Playing) {
+                        Icon(painterResource(R.drawable.ic_pause), contentDescription = "Pause")
+                    } else {
+                        Icon(painterResource(R.drawable.ic_play_arrow), contentDescription = "Play")
+                    }
+                }
                 val trackNames = score?.tracks
                     ?.filter { it.index.toInt() in controls.selectedTracks }
                     ?.joinToString { it.name }
