@@ -2,6 +2,7 @@ package net.alphatab.android.sample
 
 import alphaTab.compose.AlphaTab
 import alphaTab.compose.AlphaTabSource
+import alphaTab.compose.TrackSelection
 import alphaTab.compose.rememberAlphaTabState
 import android.content.Intent
 import android.os.Bundle
@@ -33,8 +34,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import net.alphatab.android.sample.ui.theme.AlphaTabTutorialTheme
 
 class MainActivity : ComponentActivity() {
@@ -51,10 +54,12 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TutorialScreen() {
+fun TutorialScreen(viewModel: MainViewModel = viewModel()) {
     val alphaTab = rememberAlphaTabState()
     val score by alphaTab.score.collectAsStateWithLifecycle()
     val error by alphaTab.error.collectAsStateWithLifecycle()
+    val controls by viewModel.controls.collectAsStateWithLifecycle()
+    var showControls by rememberSaveable { mutableStateOf(false) }
 
     var source by rememberSaveable(stateSaver = AlphaTabSource.Saver) {
         mutableStateOf<AlphaTabSource?>(null)
@@ -64,6 +69,7 @@ fun TutorialScreen() {
         if (uri != null) {
             context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             source = AlphaTabSource.Uri(uri)
+            viewModel.resetTracks()
         }
     }
 
@@ -90,7 +96,18 @@ fun TutorialScreen() {
         },
         bottomBar = {
             BottomAppBar {
-                Text(score?.tracks?.firstOrNull()?.name ?: "", modifier = Modifier.padding(horizontal = 16.dp))
+                val trackNames = score?.tracks
+                    ?.filter { it.index.toInt() in controls.selectedTracks }
+                    ?.joinToString { it.name }
+                Text(
+                    trackNames ?: "",
+                    modifier = Modifier.weight(1f).padding(horizontal = 16.dp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                IconButton(onClick = { showControls = true }) {
+                    Icon(painterResource(R.drawable.ic_tune), contentDescription = "Controls")
+                }
             }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) }
@@ -98,7 +115,17 @@ fun TutorialScreen() {
         AlphaTab(
             state = alphaTab,
             modifier = Modifier.padding(innerPadding).fillMaxSize(),
-            source = source
+            source = source,
+            tracks = TrackSelection.Indexes(controls.selectedTracks.sorted())
+        )
+    }
+
+    if (showControls) {
+        ControlsSheet(
+            controls = controls,
+            tracks = score?.tracks?.toList().orEmpty(),
+            onToggleTrack = viewModel::toggleTrack,
+            onDismiss = { showControls = false }
         )
     }
 }
