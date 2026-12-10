@@ -61,6 +61,7 @@ fun TutorialScreen(viewModel: MainViewModel = viewModel()) {
     val error by alphaTab.error.collectAsStateWithLifecycle()
     val isReady by alphaTab.isReadyForPlayback.collectAsStateWithLifecycle()
     val playerState by alphaTab.playerState.collectAsStateWithLifecycle()
+    val position by alphaTab.position.collectAsStateWithLifecycle()
     val controls by viewModel.controls.collectAsStateWithLifecycle()
     var showControls by rememberSaveable { mutableStateOf(false) }
 
@@ -109,12 +110,13 @@ fun TutorialScreen(viewModel: MainViewModel = viewModel()) {
                 val trackNames = score?.tracks
                     ?.filter { it.index.toInt() in controls.selectedTracks }
                     ?.joinToString { it.name }
-                Text(
-                    trackNames ?: "",
-                    modifier = Modifier.weight(1f).padding(horizontal = 16.dp),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                    Text(trackNames ?: "", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        position?.let { "${formatTime(it.currentTime)} / ${formatTime(it.endTime)}" } ?: "",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
                 IconButton(onClick = { showControls = true }) {
                     Icon(painterResource(R.drawable.ic_tune), contentDescription = "Controls")
                 }
@@ -158,4 +160,9 @@ fun TutorialScreen(viewModel: MainViewModel = viewModel()) {
             onDismiss = { showControls = false }
         )
     }
+}
+
+private fun formatTime(milliseconds: Double): String {
+    val seconds = (milliseconds / 1000).toInt()
+    return "%02d:%02d".format(seconds / 60, seconds % 60)
 }
