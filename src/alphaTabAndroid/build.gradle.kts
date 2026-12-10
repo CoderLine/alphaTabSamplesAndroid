@@ -5,7 +5,7 @@ plugins {
 
 android {
     namespace = "net.alphatab.android.sample"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "net.alphatab.android.sample"
@@ -61,5 +61,8 @@ dependencies {
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.alphatab.compose)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
