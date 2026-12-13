@@ -1,10 +1,13 @@
 package net.alphatab.android.sample
 
+import alphaTab.AlphaTabSource
+import alphaTab.TrackSelection
 import alphaTab.compose.AlphaTab
-import alphaTab.compose.AlphaTabSource
-import alphaTab.compose.TrackSelection
+import alphaTab.compose.Saver
 import alphaTab.compose.rememberAlphaTabState
+import alphaTab.indexes
 import alphaTab.synth.PlayerState
+import alphaTab.url
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -62,6 +65,7 @@ fun TutorialScreen(viewModel: MainViewModel = viewModel()) {
     val isReady by alphaTab.isReadyForPlayback.collectAsStateWithLifecycle()
     val playerState by alphaTab.playerState.collectAsStateWithLifecycle()
     val position by alphaTab.position.collectAsStateWithLifecycle()
+    val tracks by alphaTab.tracks.collectAsStateWithLifecycle()
     val controls by viewModel.controls.collectAsStateWithLifecycle()
     var showControls by rememberSaveable { mutableStateOf(false) }
 
@@ -72,7 +76,7 @@ fun TutorialScreen(viewModel: MainViewModel = viewModel()) {
     val openFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            source = AlphaTabSource.Uri(uri)
+            source = AlphaTabSource.url(uri)
             viewModel.resetTracks()
         }
     }
@@ -107,13 +111,10 @@ fun TutorialScreen(viewModel: MainViewModel = viewModel()) {
                         Icon(painterResource(R.drawable.ic_play_arrow), contentDescription = "Play")
                     }
                 }
-                val trackNames = score?.tracks
-                    ?.filter { it.index.toInt() in controls.selectedTracks }
-                    ?.joinToString { it.name }
                 Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
-                    Text(trackNames ?: "", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(tracks.joinToString { it.name }, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        position?.let { "${formatTime(it.currentTime)} / ${formatTime(it.endTime)}" } ?: "",
+                        "${formatTime(position.currentTime)} / ${formatTime(position.endTime)}",
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
@@ -128,7 +129,7 @@ fun TutorialScreen(viewModel: MainViewModel = viewModel()) {
             state = alphaTab,
             modifier = Modifier.padding(innerPadding).fillMaxSize(),
             source = source,
-            tracks = TrackSelection.Indexes(controls.selectedTracks.sorted())
+            trackSelection = TrackSelection.indexes(controls.selectedTracks.sorted())
         )
     }
 
