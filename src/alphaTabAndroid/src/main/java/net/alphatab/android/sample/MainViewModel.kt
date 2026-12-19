@@ -1,31 +1,53 @@
 package net.alphatab.android.sample
 
 import alphaTab.LayoutMode
-import alphaTab.Settings
-import alphaTab.model.Score
-import alphaTab.model.Track
-import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
-import kotlin.contracts.ExperimentalContracts
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
-@ExperimentalUnsignedTypes
-@ExperimentalContracts
-class MainViewModel  : ViewModel() {
-    val score = MutableLiveData<Score?>()
-    val tracks = MutableLiveData<List<Track>?>()
-    val countIn = MutableLiveData(false)
-    val metronome = MutableLiveData(false)
-    val looping = MutableLiveData(false)
-    val zoomLevel = MutableLiveData(100)
-    val layout = MutableLiveData(LayoutMode.Page)
-    val settings = MutableLiveData<Settings>().apply {
-        value = Settings().apply {
-            this.player.enableCursor = true
-            this.player.enablePlayer = true
-            this.player.enableUserInteraction = true
-            this.display.barCountPerPartial = 4.0
-            this.display.resources.barNumberFont
-            this.core.engine = "skia"
+data class ControlsState(
+    val selectedTracks: Set<Int> = setOf(0),
+    val countIn: Boolean = false,
+    val metronome: Boolean = false,
+    val looping: Boolean = false,
+    val zoom: Double = 1.0,
+    val layout: LayoutMode = LayoutMode.Page
+)
+
+class MainViewModel : ViewModel() {
+    private val _controls = MutableStateFlow(ControlsState())
+    val controls: StateFlow<ControlsState> = _controls.asStateFlow()
+
+    fun resetTracks() {
+        _controls.update { it.copy(selectedTracks = setOf(0)) }
+    }
+
+    fun toggleTrack(index: Int) {
+        _controls.update {
+            val tracks = if (index in it.selectedTracks) it.selectedTracks - index else it.selectedTracks + index
+            if (tracks.isEmpty()) it else it.copy(selectedTracks = tracks)
         }
+    }
+
+    fun setCountIn(enabled: Boolean) {
+        _controls.update { it.copy(countIn = enabled) }
+    }
+
+    fun setMetronome(enabled: Boolean) {
+        _controls.update { it.copy(metronome = enabled) }
+    }
+
+    fun setLooping(enabled: Boolean) {
+        _controls.update { it.copy(looping = enabled) }
+    }
+
+    fun setZoom(zoom: Double) {
+        _controls.update { it.copy(zoom = zoom) }
+    }
+
+    fun setLayout(layout: LayoutMode) {
+        _controls.update { it.copy(layout = layout) }
     }
 }
